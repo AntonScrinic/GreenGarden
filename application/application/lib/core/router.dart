@@ -1,5 +1,4 @@
 import 'package:go_router/go_router.dart';
-import '../data/mock/mock_data.dart';
 import '../data/models/plant.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/register_screen.dart';
@@ -9,12 +8,6 @@ import '../features/plants/screens/plant_list_screen.dart';
 import '../features/profile/screens/profile_screen.dart';
 import '../features/reminders/screens/reminders_screen.dart';
 import '../features/watering/screens/watering_log_screen.dart';
-
-Plant? _findMockPlant(String? id) {
-  if (id == null) return null;
-  final matches = mockPlants.where((p) => p.id == id);
-  return matches.isNotEmpty ? matches.first : null;
-}
 
 final appRouter = GoRouter(
   initialLocation: '/login',
@@ -37,19 +30,16 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: ':id',
-          builder: (context, state) {
-            final plant = state.extra as Plant? ??
-                _findMockPlant(state.pathParameters['id']);
-            return PlantDetailScreen(plant: plant);
-          },
+          builder: (context, state) => PlantDetailScreen(
+            plantId: state.pathParameters['id'],
+            plant: state.extra as Plant?,
+          ),
           routes: [
             GoRoute(
               path: 'edit',
-              builder: (context, state) {
-                final plant = state.extra as Plant? ??
-                    _findMockPlant(state.pathParameters['id']);
-                return PlantFormScreen(plant: plant);
-              },
+              builder: (context, state) => PlantFormScreen(
+                plant: state.extra as Plant?,
+              ),
             ),
             GoRoute(
               path: 'watering',

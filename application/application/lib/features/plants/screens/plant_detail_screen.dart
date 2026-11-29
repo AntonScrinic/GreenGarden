@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants.dart';
-import '../../../data/mock/mock_data.dart';
 import '../../../data/models/plant.dart';
 import '../../../data/models/reminder.dart';
+import '../../../providers/plant_detail_provider.dart';
+import '../../../providers/reminders_provider.dart';
+import '../../../providers/watering_log_provider.dart';
 
-class PlantDetailScreen extends StatelessWidget {
+class PlantDetailScreen extends ConsumerWidget {
+  final String? plantId;
   final Plant? plant;
 
-  const PlantDetailScreen({super.key, this.plant});
+  const PlantDetailScreen({super.key, this.plantId, this.plant});
 
   String _formatDate(DateTime date) {
     final day = date.day.toString().padLeft(2, '0');
@@ -43,18 +47,35 @@ class PlantDetailScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final currentPlant = plant ?? mockPlants.first;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final targetId = plantId ?? plant?.id ?? 'plant-1';
+    final plantAsync = ref.watch(plantDetailProvider(targetId));
+    final currentPlant = plantAsync.value ?? plant;
+
+    if (plantAsync.isLoading && currentPlant == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (plantAsync.hasError && currentPlant == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text('Error: ${plantAsync.error}')),
+      );
+    }
+
+    if (currentPlant == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('Plant not found')),
+      );
+    }
+
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-
-    final logs = mockWateringLogs
-        .where((l) => l.plantId == currentPlant.id)
-        .toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
-
-    final reminders =
-        mockReminders.where((r) => r.plantId == currentPlant.id).toList();
+    final logsAsync = ref.watch(wateringLogProvider(currentPlant.id));
+    final remindersAsync = ref.watch(remindersProvider(currentPlant.id));
 
     return Scaffold(
       appBar: AppBar(
@@ -146,29 +167,46 @@ class PlantDetailScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (logs.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
-                'No watering records yet',
-                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-              ),
-            )
-          else
-            ...logs.map(
-              (log) => ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: cs.secondaryContainer,
-                  child: Icon(
-                    Icons.water_drop,
-                    size: 20,
-                    color: cs.onSecondaryContainer,
-                  ),
-                ),
-                title: Text(_formatDate(log.date)),
-                subtitle: log.note != null ? Text(log.note!) : null,
-              ),
+          logsAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
             ),
+            error: (e, _) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text('Error loading logs: $e'),
+            ),
+            data: (logs) {
+              if (logs.isEmpty) {
+                return Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Text(
+                    'No watering records yet',
+                    style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                );
+              }
+              return Column(
+                children: logs
+                    .map(
+                      (log) => ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: cs.secondaryContainer,
+                          child: Icon(
+                            Icons.water_drop,
+                            size: 20,
+                            color: cs.onSecondaryContainer,
+                          ),
+                        ),
+                        title: Text(_formatDate(log.date)),
+                        subtitle: log.note != null ? Text(log.note!) : null,
+                      ),
+                    )
+                    .toList(),
+              );
+            },
+          ),
 
           const Divider(height: 24),
 
@@ -180,39 +218,63 @@ class PlantDetailScreen extends StatelessWidget {
               style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
-          if (reminders.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
-                'No reminders',
-                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-              ),
-            )
-          else
-            ...reminders.map(
-              (reminder) => ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: reminder.isDone
-                      ? cs.surfaceContainerHighest
-                      : cs.tertiaryContainer,
-                  child: Icon(
-                    _reminderIcon(reminder.type),
-                    size: 20,
-                    color: reminder.isDone
-                        ? cs.onSurfaceVariant
-                        : cs.onTertiaryContainer,
-                  ),
-                ),
-                title: Text(_reminderLabel(reminder.type)),
-                subtitle: Text('Due: ${_formatDate(reminder.dueDate)}'),
-                trailing: Icon(
-                  reminder.isDone
-                      ? Icons.check_circle
-                      : Icons.radio_button_unchecked,
-                  color: reminder.isDone ? cs.primary : cs.onSurfaceVariant,
-                ),
-              ),
+          remindersAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
             ),
+            error: (e, _) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text('Error loading reminders: $e'),
+            ),
+            data: (reminders) {
+              if (reminders.isEmpty) {
+                return Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Text(
+                    'No reminders',
+                    style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                );
+              }
+              return Column(
+                children: reminders
+                    .map(
+                      (reminder) => ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: reminder.isDone
+                              ? cs.surfaceContainerHighest
+                              : cs.tertiaryContainer,
+                          child: Icon(
+                            _reminderIcon(reminder.type),
+                            size: 20,
+                            color: reminder.isDone
+                                ? cs.onSurfaceVariant
+                                : cs.onTertiaryContainer,
+                          ),
+                        ),
+                        title: Text(_reminderLabel(reminder.type)),
+                        subtitle: Text('Due: ${_formatDate(reminder.dueDate)}'),
+                        trailing: IconButton(
+                          icon: Icon(
+                            reminder.isDone
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            color: reminder.isDone
+                                ? cs.primary
+                                : cs.onSurfaceVariant,
+                          ),
+                          onPressed: () => ref
+                              .read(remindersProvider(currentPlant.id).notifier)
+                              .toggleDone(reminder),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              );
+            },
+          ),
         ],
       ),
     );

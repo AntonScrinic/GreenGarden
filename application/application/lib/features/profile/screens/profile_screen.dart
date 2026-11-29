@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants.dart';
+import '../../../providers/plants_provider.dart';
+import '../../../providers/reminders_provider.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final plantsCount = ref.watch(plantsProvider).value?.length ?? 0;
+    final activeRemindersCount = (ref.watch(remindersProvider(null)).value ?? [])
+        .where((r) => !r.isDone)
+        .length;
 
     return Scaffold(
       appBar: AppBar(
@@ -51,15 +58,15 @@ class ProfileScreen extends StatelessWidget {
                   children: [
                     ListTile(
                       leading: Icon(Icons.eco_outlined, color: cs.primary),
-                      title: const Text('My Plants'),
-                      trailing: const Text('4'),
+                      title: const Text(AppStrings.myPlants),
+                      trailing: Text('$plantsCount'),
                     ),
                     const Divider(height: 1),
                     ListTile(
                       leading: Icon(Icons.notifications_outlined,
                           color: cs.primary),
                       title: const Text('Active Reminders'),
-                      trailing: const Text('3'),
+                      trailing: Text('$activeRemindersCount'),
                     ),
                   ],
                 ),

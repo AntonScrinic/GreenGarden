@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants.dart';
-import '../../../data/mock/mock_data.dart';
-import '../../../data/models/plant.dart';
+import '../../../providers/plants_provider.dart';
 import '../widgets/plant_card.dart';
 
-class PlantListScreen extends StatefulWidget {
+class PlantListScreen extends ConsumerStatefulWidget {
   const PlantListScreen({super.key});
 
   @override
-  State<PlantListScreen> createState() => _PlantListScreenState();
+  ConsumerState<PlantListScreen> createState() => _PlantListScreenState();
 }
 
-class _PlantListScreenState extends State<PlantListScreen> {
+class _PlantListScreenState extends ConsumerState<PlantListScreen> {
   final _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void dispose() {
@@ -21,18 +22,10 @@ class _PlantListScreenState extends State<PlantListScreen> {
     super.dispose();
   }
 
-  // Статический расчёт для L2 по mock-данным (в L4 переедет в Notifier)
-  bool _needsWater(Plant plant) {
-    final logs = mockWateringLogs.where((l) => l.plantId == plant.id).toList();
-    if (logs.isEmpty) return true;
-    logs.sort((a, b) => b.date.compareTo(a.date));
-    final nextWatering =
-        logs.first.date.add(Duration(days: plant.wateringIntervalDays));
-    return DateTime.now().isAfter(nextWatering);
-  }
-
   @override
   Widget build(BuildContext context) {
+    final plantsAsync = ref.watch(plantsProvider);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppStrings.myPlants),
@@ -55,22 +48,68 @@ class _PlantListScreenState extends State<PlantListScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
               controller: _searchController,
-              decoration: const InputDecoration(
+              onChanged: (value) => setState(() => _query = value.trim()),
+              decoration: InputDecoration(
                 hintText: AppStrings.search,
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                    : null,
               ),
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.only(bottom: 88),
-              itemCount: mockPlants.length,
-              itemBuilder: (context, index) {
-                final plant = mockPlants[index];
-                return PlantCard(
-                  plant: plant,
-                  needsWater: _needsWater(plant),
-                  onTap: () => context.push('/plants/${plant.id}', extra: plant),
+            child: plantsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Failed to load plants: $error'),
+                ),
+              ),
+              data: (plants) {
+                final filtered = _query.isEmpty
+                    ? plants
+                    : plants.where((p) {
+                        final q = _query.toLowerCase();
+                        return p.name.toLowerCase().contains(q) ||
+                            p.species.toLowerCase().contains(q);
+                      }).toList();
+
+                if (filtered.isEmpty) {
+                  return Center(
+                    child: Text(
+                      _query.isEmpty
+                          ? 'No plants yet. Tap + to add one!'
+                          : 'No plants match "$_query"',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 88),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final plant = filtered[index];
+                    final needsWater =
+                        ref.watch(plantNeedsWaterProvider(plant));
+                    return PlantCard(
+                      plant: plant,
+                      needsWater: needsWater,
+                      onTap: () =>
+                          context.push('/plants/${plant.id}', extra: plant),
+                    );
+                  },
                 );
               },
             ),

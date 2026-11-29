@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants.dart';
 import '../../../data/models/plant.dart';
+import '../../../providers/plants_provider.dart';
 
-class PlantFormScreen extends StatefulWidget {
+class PlantFormScreen extends ConsumerStatefulWidget {
   final Plant? plant;
 
   const PlantFormScreen({super.key, this.plant});
 
   @override
-  State<PlantFormScreen> createState() => _PlantFormScreenState();
+  ConsumerState<PlantFormScreen> createState() => _PlantFormScreenState();
 }
 
-class _PlantFormScreenState extends State<PlantFormScreen> {
+class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _speciesController;
   late final TextEditingController _intervalController;
+  bool _isSaving = false;
 
   bool get _isEditing => widget.plant != null;
 
@@ -40,14 +43,49 @@ class _PlantFormScreenState extends State<PlantFormScreen> {
     super.dispose();
   }
 
-  void _onSave() {
+  Future<void> _onSave() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please fix the errors in the form')),
       );
       return;
     }
-    context.pop();
+
+    setState(() => _isSaving = true);
+    try {
+      final name = _nameController.text.trim();
+      final species = _speciesController.text.trim();
+      final interval = int.parse(_intervalController.text.trim());
+      final notifier = ref.read(plantsProvider.notifier);
+
+      if (_isEditing) {
+        await notifier.updatePlant(
+          widget.plant!.copyWith(
+            name: name,
+            species: species,
+            wateringIntervalDays: interval,
+          ),
+        );
+      } else {
+        await notifier.createPlant(
+          Plant(
+            id: '',
+            userId: 'user-1',
+            name: name,
+            species: species,
+            wateringIntervalDays: interval,
+          ),
+        );
+      }
+
+      if (mounted) {
+        context.pop();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   @override
@@ -154,10 +192,16 @@ class _PlantFormScreenState extends State<PlantFormScreen> {
 
                 // Save button
                 FilledButton(
-                  onPressed: _onSave,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 4),
-                    child: Text(AppStrings.save),
+                  onPressed: _isSaving ? null : _onSave,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: _isSaving
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text(AppStrings.save),
                   ),
                 ),
               ],

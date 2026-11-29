@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants.dart';
-import '../../../data/mock/mock_data.dart';
+import '../../../providers/watering_log_provider.dart';
 
-class WateringLogScreen extends StatelessWidget {
+class WateringLogScreen extends ConsumerWidget {
   final String? plantId;
 
   const WateringLogScreen({super.key, this.plantId});
@@ -13,62 +14,41 @@ class WateringLogScreen extends StatelessWidget {
     return '$day.$month.${date.year}';
   }
 
-  Future<void> _showMarkWateredDialog(BuildContext context) async {
-    final formKey = GlobalKey<FormState>();
-    final noteController = TextEditingController();
-    final saved = await showDialog<bool>(
+  Future<void> _showMarkWateredDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String targetId,
+  ) async {
+    final note = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text(AppStrings.markWatered),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: noteController,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: AppStrings.note,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(AppStrings.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() ?? false) {
-                Navigator.of(dialogContext).pop(true);
-              }
-            },
-            child: const Text(AppStrings.save),
-          ),
-        ],
-      ),
+      builder: (_) => const _MarkWateredDialog(),
     );
-    noteController.dispose();
-    if (saved == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Watering marked')),
-      );
+    if (note != null) {
+      await ref.read(wateringLogProvider(targetId).notifier).addLog(note: note);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Watering marked')),
+        );
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    final targetId = plantId ?? mockPlants.first.id;
-    final logs = mockWateringLogs
-        .where((l) => l.plantId == targetId)
-        .toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final targetId = plantId ?? 'plant-1';
+    final logsAsync = ref.watch(wateringLogProvider(targetId));
 
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppStrings.wateringLog),
       ),
-      body: logs.isEmpty
-          ? Center(
+      body: logsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(child: Text('Error: $error')),
+        data: (logs) {
+          if (logs.isEmpty) {
+            return Center(
               child: Text(
                 'No watering records yet',
                 style: Theme.of(context)
@@ -76,31 +56,84 @@ class WateringLogScreen extends StatelessWidget {
                     .bodyLarge
                     ?.copyWith(color: cs.onSurfaceVariant),
               ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.only(bottom: 88),
-              itemCount: logs.length,
-              separatorBuilder: (context, index) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final log = logs[index];
-                return ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: cs.secondaryContainer,
-                    child: Icon(
-                      Icons.water_drop,
-                      color: cs.onSecondaryContainer,
-                    ),
+            );
+          }
+
+          return ListView.separated(
+            padding: const EdgeInsets.only(bottom: 88),
+            itemCount: logs.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final log = logs[index];
+              return ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: cs.secondaryContainer,
+                  child: Icon(
+                    Icons.water_drop,
+                    color: cs.onSecondaryContainer,
                   ),
-                  title: Text(_formatDate(log.date)),
-                  subtitle: log.note != null ? Text(log.note!) : null,
-                );
-              },
-            ),
+                ),
+                title: Text(_formatDate(log.date)),
+                subtitle: log.note != null ? Text(log.note!) : null,
+              );
+            },
+          );
+        },
+      ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showMarkWateredDialog(context),
+        onPressed: () => _showMarkWateredDialog(context, ref, targetId),
         icon: const Icon(Icons.water_drop_outlined),
         label: const Text(AppStrings.markWatered),
       ),
+    );
+  }
+}
+
+class _MarkWateredDialog extends StatefulWidget {
+  const _MarkWateredDialog();
+
+  @override
+  State<_MarkWateredDialog> createState() => _MarkWateredDialogState();
+}
+
+class _MarkWateredDialogState extends State<_MarkWateredDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _noteController = TextEditingController();
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(AppStrings.markWatered),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _noteController,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: AppStrings.note,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: const Text(AppStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState?.validate() ?? false) {
+              Navigator.of(context).pop(_noteController.text);
+            }
+          },
+          child: const Text(AppStrings.save),
+        ),
+      ],
     );
   }
 }
