@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/constants.dart';
 import '../../../data/mock/mock_data.dart';
 import '../../../data/models/plant.dart';
@@ -62,7 +63,10 @@ class PlantDetailScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             tooltip: AppStrings.editPlant,
-            onPressed: () {},
+            onPressed: () => context.push(
+              '/plants/${currentPlant.id}/edit',
+              extra: currentPlant,
+            ),
           ),
         ],
       ),
@@ -134,9 +138,10 @@ class PlantDetailScreen extends StatelessWidget {
                   style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 TextButton.icon(
-                  onPressed: () {},
+                  onPressed: () =>
+                      context.push('/plants/${currentPlant.id}/watering'),
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text(AppStrings.markWatered),
+                  label: const Text(AppStrings.wateringLog),
                 ),
               ],
             ),

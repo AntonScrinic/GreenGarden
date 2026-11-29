@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/constants.dart';
 import '../../../data/mock/mock_data.dart';
 import '../../../data/models/plant.dart';
@@ -39,12 +40,12 @@ class _PlantListScreenState extends State<PlantListScreen> {
           IconButton(
             icon: const Icon(Icons.notifications_outlined),
             tooltip: AppStrings.reminders,
-            onPressed: () {},
+            onPressed: () => context.push('/reminders'),
           ),
           IconButton(
             icon: const Icon(Icons.person_outline),
             tooltip: AppStrings.profile,
-            onPressed: () {},
+            onPressed: () => context.push('/profile'),
           ),
         ],
       ),
@@ -69,7 +70,7 @@ class _PlantListScreenState extends State<PlantListScreen> {
                 return PlantCard(
                   plant: plant,
                   needsWater: _needsWater(plant),
-                  onTap: () {},
+                  onTap: () => context.push('/plants/${plant.id}', extra: plant),
                 );
               },
             ),
@@ -77,7 +78,7 @@ class _PlantListScreenState extends State<PlantListScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {},
+        onPressed: () => context.push('/plants/new'),
         tooltip: AppStrings.newPlant,
         child: const Icon(Icons.add),
       ),

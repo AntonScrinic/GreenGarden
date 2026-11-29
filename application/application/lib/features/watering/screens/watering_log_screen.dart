@@ -13,31 +13,45 @@ class WateringLogScreen extends StatelessWidget {
     return '$day.$month.${date.year}';
   }
 
-  void _showMarkWateredDialog(BuildContext context) {
+  Future<void> _showMarkWateredDialog(BuildContext context) async {
+    final formKey = GlobalKey<FormState>();
     final noteController = TextEditingController();
-    showDialog<void>(
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text(AppStrings.markWatered),
-        content: TextField(
-          controller: noteController,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: AppStrings.note,
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: noteController,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: AppStrings.note,
+            ),
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text(AppStrings.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(dialogContext).pop(true);
+              }
+            },
             child: const Text(AppStrings.save),
           ),
         ],
       ),
     );
+    noteController.dispose();
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Watering marked')),
+      );
+    }
   }
 
   @override

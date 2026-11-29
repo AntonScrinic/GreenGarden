@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'core/theme.dart';
 import 'core/constants.dart';
-import 'features/auth/screens/login_screen.dart';
+import 'core/router.dart';
+import 'core/theme.dart';
 
 void main() {
   runApp(const GreenGardenApp());
@@ -12,13 +12,13 @@ class GreenGardenApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: AppStrings.appName,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
       debugShowCheckedModeBanner: false,
-      home: const LoginScreen(),
+      routerConfig: appRouter,
     );
   }
 }

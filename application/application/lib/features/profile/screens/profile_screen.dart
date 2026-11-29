@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/constants.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -65,7 +66,7 @@ class ProfileScreen extends StatelessWidget {
               ),
               const Spacer(),
               OutlinedButton.icon(
-                onPressed: () {},
+                onPressed: () => context.go('/login'),
                 icon: Icon(Icons.logout, color: cs.error),
                 label: Text(
                   AppStrings.logout,
