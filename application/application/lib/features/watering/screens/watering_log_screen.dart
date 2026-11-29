@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants.dart';
+import '../../../core/request_error.dart';
+import '../../../core/ui_action.dart';
 import '../../../providers/watering_log_provider.dart';
 
 class WateringLogScreen extends ConsumerWidget {
@@ -23,12 +26,16 @@ class WateringLogScreen extends ConsumerWidget {
       context: context,
       builder: (_) => const _MarkWateredDialog(),
     );
-    if (note != null) {
-      await ref.read(wateringLogProvider(targetId).notifier).addLog(note: note);
+    if (note != null && context.mounted) {
+      final success = await runUiAction(
+        context,
+        () =>
+            ref.read(wateringLogProvider(targetId).notifier).addLog(note: note),
+      );
+      if (!success) return;
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Watering marked')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Watering marked')));
       }
     }
   }
@@ -40,20 +47,19 @@ class WateringLogScreen extends ConsumerWidget {
     final logsAsync = ref.watch(wateringLogProvider(targetId));
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(AppStrings.wateringLog),
-      ),
+      appBar: AppBar(title: const Text(AppStrings.wateringLog)),
       body: logsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Error: $error')),
+        error: (error, _) => RequestError(
+          error: error,
+          onRetry: () => ref.invalidate(wateringLogProvider(targetId)),
+        ),
         data: (logs) {
           if (logs.isEmpty) {
             return Center(
               child: Text(
                 'No watering records yet',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyLarge
+                style: Theme.of(context).textTheme.bodyLarge
                     ?.copyWith(color: cs.onSurfaceVariant),
               ),
             );
@@ -68,10 +74,7 @@ class WateringLogScreen extends ConsumerWidget {
               return ListTile(
                 leading: CircleAvatar(
                   backgroundColor: cs.secondaryContainer,
-                  child: Icon(
-                    Icons.water_drop,
-                    color: cs.onSecondaryContainer,
-                  ),
+                  child: Icon(Icons.water_drop, color: cs.onSecondaryContainer),
                 ),
                 title: Text(_formatDate(log.date)),
                 subtitle: log.note != null ? Text(log.note!) : null,
@@ -115,9 +118,7 @@ class _MarkWateredDialogState extends State<_MarkWateredDialog> {
         child: TextFormField(
           controller: _noteController,
           maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: AppStrings.note,
-          ),
+          decoration: const InputDecoration(labelText: AppStrings.note),
         ),
       ),
       actions: [

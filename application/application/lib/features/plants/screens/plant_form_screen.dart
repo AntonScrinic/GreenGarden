@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../../core/app_exception.dart';
 import '../../../core/constants.dart';
 import '../../../data/models/plant.dart';
+import '../../../providers/api_provider.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/plants_provider.dart';
 
 class PlantFormScreen extends ConsumerStatefulWidget {
@@ -21,6 +26,39 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
   late final TextEditingController _speciesController;
   late final TextEditingController _intervalController;
   bool _isSaving = false;
+  bool _isPicking = false;
+  XFile? _photo;
+  Uint8List? _photoBytes;
+  String? _uploadedPhotoUrl;
+
+  Future<void> _pickPhoto() async {
+    setState(() => _isPicking = true);
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (photo == null) return;
+      final bytes = await photo.readAsBytes();
+      if (mounted) {
+        setState(() {
+          _photo = photo;
+          _photoBytes = bytes;
+          _uploadedPhotoUrl = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppException.from(error).message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPicking = false);
+    }
+  }
 
   bool get _isEditing => widget.plant != null;
 
@@ -28,8 +66,9 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.plant?.name ?? '');
-    _speciesController =
-        TextEditingController(text: widget.plant?.species ?? '');
+    _speciesController = TextEditingController(
+      text: widget.plant?.species ?? '',
+    );
     _intervalController = TextEditingController(
       text: widget.plant?.wateringIntervalDays.toString() ?? '7',
     );
@@ -56,11 +95,19 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
       final name = _nameController.text.trim();
       final species = _speciesController.text.trim();
       final interval = int.parse(_intervalController.text.trim());
+      if (_photo != null && _uploadedPhotoUrl == null) {
+        _uploadedPhotoUrl = await ref
+            .read(fileRepositoryProvider)
+            .upload(_photo!);
+      }
+      if (!mounted) return;
+      final photoUrl = _uploadedPhotoUrl ?? widget.plant?.photoUrl;
       final notifier = ref.read(plantsProvider.notifier);
 
       if (_isEditing) {
         await notifier.updatePlant(
           widget.plant!.copyWith(
+            photoUrl: photoUrl,
             name: name,
             species: species,
             wateringIntervalDays: interval,
@@ -70,7 +117,8 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
         await notifier.createPlant(
           Plant(
             id: '',
-            userId: 'user-1',
+            userId: ref.read(authProvider).session!.user['id'] as String,
+            photoUrl: photoUrl,
             name: name,
             species: species,
             wateringIntervalDays: interval,
@@ -80,6 +128,12 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
 
       if (mounted) {
         context.pop();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppException.from(error).message)),
+        );
       }
     } finally {
       if (mounted) {
@@ -105,9 +159,9 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Photo picker placeholder
+                // Photo selection and preview
                 InkWell(
-                  onTap: () {},
+                  onTap: _isSaving || _isPicking ? null : _pickPhoto,
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     height: 160,
@@ -116,25 +170,35 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: cs.outlineVariant),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.add_a_photo_outlined,
-                          size: 40,
-                          color: cs.primary,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          AppStrings.addPhoto,
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: cs.primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                        ),
-                      ],
-                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: _photoBytes != null
+                        ? Image.memory(_photoBytes!, fit: BoxFit.cover)
+                        : widget.plant?.photoUrl != null
+                        ? Image.network(
+                            widget.plant!.photoUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, error, stack) =>
+                                const Icon(Icons.broken_image_outlined),
+                          )
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_a_photo_outlined,
+                                size: 40,
+                                color: cs.primary,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                AppStrings.addPhoto,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: cs.primary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -192,7 +256,7 @@ class _PlantFormScreenState extends ConsumerState<PlantFormScreen> {
 
                 // Save button
                 FilledButton(
-                  onPressed: _isSaving ? null : _onSave,
+                  onPressed: _isSaving || _isPicking ? null : _onSave,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: _isSaving

@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/app_exception.dart';
 import '../data/models/watering_log.dart';
 import 'repositories_provider.dart';
 
@@ -17,27 +19,39 @@ class WateringLogNotifier extends AsyncNotifier<List<WateringLog>> {
   }
 
   Future<void> addLog({String? note}) async {
-    final log = WateringLog(
-      id: '',
-      plantId: plantId,
-      date: DateTime.now(),
-      note: (note != null && note.trim().isNotEmpty) ? note.trim() : null,
-    );
-    final created = await ref.read(wateringLogRepositoryProvider).addLog(log);
-    final current = state.value ?? [];
-    state = AsyncData([created, ...current]);
-    ref.invalidate(allWateringLogsProvider);
+    try {
+      final log = WateringLog(
+        id: '',
+        plantId: plantId,
+        date: DateTime.now(),
+        note: (note != null && note.trim().isNotEmpty) ? note.trim() : null,
+      );
+      await ref.read(wateringLogRepositoryProvider).addLog(log);
+      ref.invalidateSelf();
+      ref.invalidate(allWateringLogsProvider);
+    } catch (error, stack) {
+      final failure = AppException.from(error);
+      state = AsyncError<List<WateringLog>>(failure, stack);
+      throw failure;
+    }
   }
 
   Future<void> deleteLog(String id) async {
-    await ref.read(wateringLogRepositoryProvider).deleteLog(id);
-    final current = state.value ?? [];
-    state = AsyncData(current.where((l) => l.id != id).toList());
-    ref.invalidate(allWateringLogsProvider);
+    try {
+      await ref.read(wateringLogRepositoryProvider).deleteLog(id);
+      ref.invalidateSelf();
+      ref.invalidate(allWateringLogsProvider);
+    } catch (error, stack) {
+      final failure = AppException.from(error);
+      state = AsyncError<List<WateringLog>>(failure, stack);
+      throw failure;
+    }
   }
 }
 
 final wateringLogProvider =
-    AsyncNotifierProvider.family<WateringLogNotifier, List<WateringLog>, String>(
-  WateringLogNotifier.new,
-);
+    AsyncNotifierProvider.family<
+      WateringLogNotifier,
+      List<WateringLog>,
+      String
+    >(WateringLogNotifier.new);

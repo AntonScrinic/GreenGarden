@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants.dart';
+import '../../../core/request_error.dart';
+import '../../../core/ui_action.dart';
 import '../../../data/models/plant.dart';
 import '../../../data/models/reminder.dart';
 import '../../../providers/plants_provider.dart';
@@ -52,9 +55,8 @@ class RemindersScreen extends ConsumerWidget {
     List<Plant> plants,
   ) async {
     if (plants.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a plant first')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Add a plant first')));
       return;
     }
 
@@ -63,7 +65,11 @@ class RemindersScreen extends ConsumerWidget {
       builder: (_) => _AddReminderDialog(plants: plants),
     );
     if (reminder != null) {
-      await ref.read(remindersProvider(null).notifier).addReminder(reminder);
+      if (!context.mounted) return;
+      await runUiAction(
+        context,
+        () => ref.read(remindersProvider(null).notifier).addReminder(reminder),
+      );
     }
   }
 
@@ -72,8 +78,7 @@ class RemindersScreen extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final remindersAsync = ref.watch(remindersProvider(null));
     final plants = ref.watch(plantsProvider).value ?? [];
-    final hasCompleted =
-        remindersAsync.value?.any((r) => r.isDone) ?? false;
+    final hasCompleted = remindersAsync.value?.any((r) => r.isDone) ?? false;
 
     return Scaffold(
       appBar: AppBar(
@@ -83,22 +88,26 @@ class RemindersScreen extends ConsumerWidget {
             IconButton(
               icon: const Icon(Icons.delete_sweep_outlined),
               tooltip: 'Clear completed',
-              onPressed: () =>
-                  ref.read(remindersProvider(null).notifier).clearCompleted(),
+              onPressed: () => runUiAction(
+                context,
+                () =>
+                    ref.read(remindersProvider(null).notifier).clearCompleted(),
+              ),
             ),
         ],
       ),
       body: remindersAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Error: $error')),
+        error: (error, _) => RequestError(
+          error: error,
+          onRetry: () => ref.invalidate(remindersProvider(null)),
+        ),
         data: (reminders) {
           if (reminders.isEmpty) {
             return Center(
               child: Text(
                 'No reminders yet',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyLarge
+                style: Theme.of(context).textTheme.bodyLarge
                     ?.copyWith(color: cs.onSurfaceVariant),
               ),
             );
@@ -126,7 +135,8 @@ class RemindersScreen extends ConsumerWidget {
                     '${_plantName(plants, reminder.plantId)} · ${_reminderLabel(reminder.type)}',
                     style: reminder.isDone
                         ? const TextStyle(
-                            decoration: TextDecoration.lineThrough)
+                            decoration: TextDecoration.lineThrough,
+                          )
                         : null,
                   ),
                   subtitle: Text('Due: ${_formatDate(reminder.dueDate)}'),
@@ -135,16 +145,22 @@ class RemindersScreen extends ConsumerWidget {
                     children: [
                       Checkbox(
                         value: reminder.isDone,
-                        onChanged: (_) => ref
-                            .read(remindersProvider(null).notifier)
-                            .toggleDone(reminder),
+                        onChanged: (_) => runUiAction(
+                          context,
+                          () => ref
+                              .read(remindersProvider(null).notifier)
+                              .toggleDone(reminder),
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline),
                         tooltip: AppStrings.delete,
-                        onPressed: () => ref
-                            .read(remindersProvider(null).notifier)
-                            .deleteReminder(reminder),
+                        onPressed: () => runUiAction(
+                          context,
+                          () => ref
+                              .read(remindersProvider(null).notifier)
+                              .deleteReminder(reminder),
+                        ),
                       ),
                     ],
                   ),
@@ -207,12 +223,7 @@ class _AddReminderDialogState extends State<_AddReminderDialog> {
             initialValue: _selectedPlantId,
             decoration: const InputDecoration(labelText: 'Plant'),
             items: widget.plants
-                .map(
-                  (p) => DropdownMenuItem(
-                    value: p.id,
-                    child: Text(p.name),
-                  ),
-                )
+                .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
                 .toList(),
             onChanged: (value) {
               if (value != null) {

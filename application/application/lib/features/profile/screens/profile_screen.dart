@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+
 import '../../../core/constants.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/plants_provider.dart';
 import '../../../providers/reminders_provider.dart';
 
@@ -10,17 +11,23 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authProvider);
+    ref.listen(authProvider, (_, next) {
+      if (next.error != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(next.error.toString())));
+      }
+    });
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final plantsCount = ref.watch(plantsProvider).value?.length ?? 0;
-    final activeRemindersCount = (ref.watch(remindersProvider(null)).value ?? [])
-        .where((r) => !r.isDone)
-        .length;
+    final activeRemindersCount =
+        (ref.watch(remindersProvider(null)).value ?? [])
+            .where((r) => !r.isDone)
+            .length;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(AppStrings.profile),
-      ),
+      appBar: AppBar(title: const Text(AppStrings.profile)),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -41,13 +48,13 @@ class ProfileScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'Anton Scrinic',
+                auth.session?.user['name'] as String? ?? '',
                 textAlign: TextAlign.center,
                 style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
               Text(
-                'anton@greengarden.app',
+                auth.session?.user['email'] as String? ?? '',
                 textAlign: TextAlign.center,
                 style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
               ),
@@ -63,8 +70,10 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     const Divider(height: 1),
                     ListTile(
-                      leading: Icon(Icons.notifications_outlined,
-                          color: cs.primary),
+                      leading: Icon(
+                        Icons.notifications_outlined,
+                        color: cs.primary,
+                      ),
                       title: const Text('Active Reminders'),
                       trailing: Text('$activeRemindersCount'),
                     ),
@@ -73,7 +82,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
               const Spacer(),
               OutlinedButton.icon(
-                onPressed: () => context.go('/login'),
+                onPressed: () => ref.read(authProvider.notifier).logout(),
                 icon: Icon(Icons.logout, color: cs.error),
                 label: Text(
                   AppStrings.logout,

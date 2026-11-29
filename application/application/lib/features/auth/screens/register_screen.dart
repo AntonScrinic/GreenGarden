@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/constants.dart';
 import '../../../core/validators.dart';
+import '../../../providers/auth_provider.dart';
 
-class RegisterScreen extends StatefulWidget {
+class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
   @override
-  State<RegisterScreen> createState() => _RegisterScreenState();
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -28,20 +31,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _onRegister() {
+  Future<void> _onRegister() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    context.go('/plants');
+    final success = await ref
+        .read(authProvider.notifier)
+        .register(
+          _nameController.text.trim(),
+          _emailController.text.trim(),
+          _passwordController.text,
+        );
+    if (mounted && success) context.go('/plants');
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    ref.listen(authProvider, (_, next) {
+      if (next.error != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(next.error.toString())));
+      }
+    });
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(AppStrings.register),
-      ),
+      appBar: AppBar(title: const Text(AppStrings.register)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -134,17 +149,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                 // Register button
                 FilledButton(
-                  onPressed: _onRegister,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 4),
-                    child: Text(AppStrings.register),
+                  onPressed: auth.isLoading ? null : _onRegister,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: auth.isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text(AppStrings.register),
                   ),
                 ),
                 const SizedBox(height: 16),
 
                 // Back to login
                 TextButton(
-                  onPressed: () => context.pop(),
+                  onPressed: auth.isLoading ? null : () => context.go('/login'),
                   child: const Text(AppStrings.hasAccount),
                 ),
               ],

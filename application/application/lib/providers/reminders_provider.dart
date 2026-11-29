@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/app_exception.dart';
 import '../data/models/reminder.dart';
 import 'repositories_provider.dart';
 
@@ -21,49 +23,70 @@ class RemindersNotifier extends AsyncNotifier<List<Reminder>> {
   }
 
   Future<void> toggleDone(Reminder reminder) async {
-    final updated = await ref
-        .read(reminderRepositoryProvider)
-        .updateReminder(reminder.copyWith(isDone: !reminder.isDone));
-    final current = state.value ?? [];
-    state = AsyncData([
-      for (final item in current) item.id == updated.id ? updated : item,
-    ]);
-    _syncRelatedProviders(reminder.plantId);
+    try {
+      await ref
+          .read(reminderRepositoryProvider)
+          .updateReminder(reminder.copyWith(isDone: !reminder.isDone));
+      ref.invalidateSelf();
+      _syncRelatedProviders(reminder.plantId);
+    } catch (error, stack) {
+      final failure = AppException.from(error);
+      state = AsyncError<List<Reminder>>(failure, stack);
+      throw failure;
+    }
   }
 
   Future<void> addReminder(Reminder reminder) async {
-    final created =
-        await ref.read(reminderRepositoryProvider).addReminder(reminder);
-    final current = state.value ?? [];
-    state = AsyncData([...current, created]);
-    _syncRelatedProviders(created.plantId);
+    try {
+      final created = await ref
+          .read(reminderRepositoryProvider)
+          .addReminder(reminder);
+      ref.invalidateSelf();
+      _syncRelatedProviders(created.plantId);
+    } catch (error, stack) {
+      final failure = AppException.from(error);
+      state = AsyncError<List<Reminder>>(failure, stack);
+      throw failure;
+    }
   }
 
   Future<void> deleteReminder(Reminder reminder) async {
-    await ref.read(reminderRepositoryProvider).deleteReminder(reminder.id);
-    final current = state.value ?? [];
-    state = AsyncData(current.where((r) => r.id != reminder.id).toList());
-    _syncRelatedProviders(reminder.plantId);
+    try {
+      await ref.read(reminderRepositoryProvider).deleteReminder(reminder.id);
+      ref.invalidateSelf();
+      _syncRelatedProviders(reminder.plantId);
+    } catch (error, stack) {
+      final failure = AppException.from(error);
+      state = AsyncError<List<Reminder>>(failure, stack);
+      throw failure;
+    }
   }
 
   Future<void> clearCompleted() async {
-    final current = state.value ?? [];
-    final completed = current.where((r) => r.isDone).toList();
-    if (completed.isEmpty) return;
+    try {
+      final current =
+          state.value ??
+          await ref
+              .read(reminderRepositoryProvider)
+              .getReminders(plantId: plantId);
+      final completed = current.where((r) => r.isDone).toList();
+      if (completed.isEmpty) return;
 
-    final repo = ref.read(reminderRepositoryProvider);
-    for (final reminder in completed) {
-      await repo.deleteReminder(reminder.id);
-    }
-    state = AsyncData(current.where((r) => !r.isDone).toList());
-
-    for (final affectedPlantId in completed.map((r) => r.plantId).toSet()) {
-      _syncRelatedProviders(affectedPlantId);
+      final repo = ref.read(reminderRepositoryProvider);
+      for (final reminder in completed) {
+        await repo.deleteReminder(reminder.id);
+        _syncRelatedProviders(reminder.plantId);
+      }
+      ref.invalidateSelf();
+    } catch (error, stack) {
+      final failure = AppException.from(error);
+      state = AsyncError<List<Reminder>>(failure, stack);
+      throw failure;
     }
   }
 }
 
 final remindersProvider =
     AsyncNotifierProvider.family<RemindersNotifier, List<Reminder>, String?>(
-  RemindersNotifier.new,
-);
+      RemindersNotifier.new,
+    );

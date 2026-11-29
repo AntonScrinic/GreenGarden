@@ -54,5 +54,8 @@ class AppConstants {
 
   static const minWateringInterval = 1;
   static const minPasswordLength = 6;
-  static const baseUrl = 'http://localhost:8080';
+  static const baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:8080',
+  );
 }

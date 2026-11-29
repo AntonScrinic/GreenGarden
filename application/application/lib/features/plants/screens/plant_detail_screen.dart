@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/constants.dart';
+import '../../../core/request_error.dart';
+import '../../../core/ui_action.dart';
 import '../../../data/models/plant.dart';
 import '../../../data/models/reminder.dart';
 import '../../../providers/plant_detail_provider.dart';
@@ -53,15 +56,16 @@ class PlantDetailScreen extends ConsumerWidget {
     final currentPlant = plantAsync.value ?? plant;
 
     if (plantAsync.isLoading && currentPlant == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    if (plantAsync.hasError && currentPlant == null) {
+    if (plantAsync.hasError) {
       return Scaffold(
         appBar: AppBar(),
-        body: Center(child: Text('Error: ${plantAsync.error}')),
+        body: RequestError(
+          error: plantAsync.error!,
+          onRetry: () => ref.invalidate(plantDetailProvider(targetId)),
+        ),
       );
     }
 
@@ -124,7 +128,9 @@ class PlantDetailScreen extends ConsumerWidget {
               children: [
                 Text(
                   currentPlant.name,
-                  style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                  style: tt.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -134,7 +140,11 @@ class PlantDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Icon(Icons.water_drop_outlined, size: 18, color: cs.primary),
+                    Icon(
+                      Icons.water_drop_outlined,
+                      size: 18,
+                      color: cs.primary,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       'Water every ${currentPlant.wateringIntervalDays} days',
@@ -174,13 +184,19 @@ class PlantDetailScreen extends ConsumerWidget {
             ),
             error: (e, _) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text('Error loading logs: $e'),
+              child: RequestError(
+                error: e,
+                onRetry: () =>
+                    ref.invalidate(wateringLogProvider(currentPlant.id)),
+              ),
             ),
             data: (logs) {
               if (logs.isEmpty) {
                 return Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Text(
                     'No watering records yet',
                     style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
@@ -225,13 +241,19 @@ class PlantDetailScreen extends ConsumerWidget {
             ),
             error: (e, _) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text('Error loading reminders: $e'),
+              child: RequestError(
+                error: e,
+                onRetry: () =>
+                    ref.invalidate(remindersProvider(currentPlant.id)),
+              ),
             ),
             data: (reminders) {
               if (reminders.isEmpty) {
                 return Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: Text(
                     'No reminders',
                     style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
@@ -265,9 +287,14 @@ class PlantDetailScreen extends ConsumerWidget {
                                 ? cs.primary
                                 : cs.onSurfaceVariant,
                           ),
-                          onPressed: () => ref
-                              .read(remindersProvider(currentPlant.id).notifier)
-                              .toggleDone(reminder),
+                          onPressed: () => runUiAction(
+                            context,
+                            () => ref
+                                .read(
+                                  remindersProvider(currentPlant.id).notifier,
+                                )
+                                .toggleDone(reminder),
+                          ),
                         ),
                       ),
                     )
