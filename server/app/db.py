@@ -22,11 +22,6 @@ CREATE TABLE IF NOT EXISTS users (
   created_at    TEXT    NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS refresh_tokens (
-  token_hash TEXT PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id),
-  expires_at INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS plants (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id),

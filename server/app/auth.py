@@ -1,7 +1,5 @@
 # Authentication: register/login/me, bcrypt passwords, JWT (HS256 via PyJWT).
 
-import hashlib
-import secrets
 import os
 import time
 from typing import Optional
@@ -130,7 +128,6 @@ async def register(request: Request):
     return json_response(
         {
             "token": issue_token(user_id),
-            "refreshToken": issue_refresh_token(user_id),
             "user": {"id": user_id, "email": email, "name": name},
         },
         status=201,
@@ -158,7 +155,6 @@ async def login(request: Request):
     return json_response(
         {
             "token": issue_token(user["id"]),
-            "refreshToken": issue_refresh_token(user["id"]),
             "user": {
                 "id": user["id"],
                 "email": user["email"],
@@ -179,37 +175,3 @@ async def me(user_id: int = Depends(require_auth)):
     return json_response(
         {"id": user["id"], "email": user["email"], "name": user["name"]}
     )
-
-
-# Optional L5 extension. Opaque refresh tokens are hashed in SQLite and rotated.
-def issue_refresh_token(user_id: int) -> str:
-    token = secrets.token_urlsafe(48)
-    conn.execute("INSERT INTO refresh_tokens VALUES (?, ?, ?)",
-                 (hashlib.sha256(token.encode()).hexdigest(), user_id, int(time.time()) + 30 * 86400))
-    return token
-
-
-@router.post("/auth/refresh")
-async def refresh(request: Request):
-    body = await read_json_body(request)
-    token = None if body is None else string_field(body, "refreshToken")
-    if token is None:
-        raise unauthorized()
-    digest = hashlib.sha256(token.encode()).hexdigest()
-    row = conn.execute("SELECT * FROM refresh_tokens WHERE token_hash = ?", (digest,)).fetchone()
-    if row is None or row["expires_at"] <= int(time.time()):
-        raise unauthorized("Refresh token expired or invalid")
-    conn.execute("DELETE FROM refresh_tokens WHERE token_hash = ?", (digest,))
-    return json_response({"token": issue_token(row["user_id"]),
-                          "refreshToken": issue_refresh_token(row["user_id"])})
-
-
-@router.post("/auth/logout")
-async def logout(request: Request):
-    body = await read_json_body(request)
-    token = None if body is None else string_field(body, "refreshToken")
-    if token is not None:
-        conn.execute("DELETE FROM refresh_tokens WHERE token_hash = ?",
-                     (hashlib.sha256(token.encode()).hexdigest(),))
-    from fastapi import Response
-    return Response(status_code=204)
